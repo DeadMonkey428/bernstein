@@ -1,0 +1,854 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bernstein</title>
+<link rel="icon" href="data:,">
+<style>
+/*font*/@font-face { font-family: "Archivo"; src: url("/fonts/Archivo.ttf") format("truetype");
+  font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }/*/font*/
+/* Radio faceplate: aluminium (light) or graphite (dark) case, smoked-glass display.
+   Light: phosphor-teal display. Dark: amber display. One orange accent for needle, play, presets. */
+:root {
+  --case: #C9CDD1; --face: #E3E6E8; --face-hi: #F2F4F5;
+  --ink: #1C2227; --ink-2: #5B656D; --ink-3: #8B949B; --rule: #C3C8CC;
+  --field: #FFFFFF; --row-hover: rgb(255 255 255 / .55); --row-cur: #FFFFFF; --edge-light: #FFFFFF; --sh: 30 40 50;
+  --btn-hi: #FAFBFB; --btn-lo: #D8DDE1; --btn-edge: #B4BAC0;
+  --knob-a: #E9ECEE; --knob-b: #D4D9DD; --cap-a: #FBFCFC; --cap-b: #D3D8DC;
+  --glass: #16242A; --glass-2: #1E3038;
+  --lcd: #9DF2DA; --lcd-dim: #4E7F74; --lcd-mid: #6FA597; --lcd-text: #CDE9E1; --lcd-glow: 157 242 218;
+  --signal: #FF5B1F; --signal-hi: #FF7A45; --signal-lo: #E24A12; --signal-ink: #FFFFFF;
+  --warn: #F2C14E; --good: #3FB68B;
+  --scan-bg: #1C2227; --scan-ink: #FFFFFF;
+  --font: "Archivo", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --case: #15171A; --face: #23272B; --face-hi: #2C3136;
+  --ink: #E8EAEC; --ink-2: #A4ACB3; --ink-3: #757E86; --rule: #383E44;
+  --field: #1A1D20; --row-hover: rgb(255 255 255 / .04); --row-cur: #31373C; --edge-light: rgb(255 255 255 / .07); --sh: 0 0 0;
+  --btn-hi: #3B4147; --btn-lo: #2A2F34; --btn-edge: #111315;
+  --knob-a: #4A5157; --knob-b: #3A4046; --cap-a: #5A626A; --cap-b: #30363B;
+  --glass: #140E09; --glass-2: #22170E;
+  --lcd: #FFB547; --lcd-dim: #7A5523; --lcd-mid: #B9833B; --lcd-text: #F7D9AE; --lcd-glow: 255 181 71;
+  --scan-bg: #E8EAEC; --scan-ink: #15171A;
+  color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --case: #15171A; --face: #23272B; --face-hi: #2C3136;
+  --ink: #E8EAEC; --ink-2: #A4ACB3; --ink-3: #757E86; --rule: #383E44;
+  --field: #1A1D20; --row-hover: rgb(255 255 255 / .04); --row-cur: #31373C; --edge-light: rgb(255 255 255 / .07); --sh: 0 0 0;
+  --btn-hi: #3B4147; --btn-lo: #2A2F34; --btn-edge: #111315;
+  --knob-a: #4A5157; --knob-b: #3A4046; --cap-a: #5A626A; --cap-b: #30363B;
+  --glass: #140E09; --glass-2: #22170E;
+  --lcd: #FFB547; --lcd-dim: #7A5523; --lcd-mid: #B9833B; --lcd-text: #F7D9AE; --lcd-glow: 255 181 71;
+  --scan-bg: #E8EAEC; --scan-ink: #15171A;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--case); color: var(--ink);
+  font: 400 15px/1.45 var(--font); font-stretch: 100%;
+  overflow: hidden; user-select: none;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+
+.app {
+  height: 100%;
+  display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 14px;
+  padding-block: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+
+/* ---------- faceplate (left) ---------- */
+.plate {
+  background: linear-gradient(180deg, var(--face-hi), var(--face) 30%);
+  border-radius: 18px;
+  box-shadow: inset 0 1px 0 var(--edge-light), 0 1px 2px rgb(var(--sh) / .18), 0 10px 30px -12px rgb(var(--sh) / .35);
+  padding: 18px; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: 16px; min-height: 0;
+}
+
+.display {
+  position: relative;
+  background:
+    radial-gradient(120% 80% at 20% 0%, rgb(var(--lcd-glow) / .07), transparent 60%),
+    linear-gradient(180deg, var(--glass-2), var(--glass));
+  border-radius: 12px;
+  box-shadow: inset 0 2px 10px rgb(0 0 0 / .55), inset 0 0 0 1px rgb(0 0 0 / .6), 0 1px 0 var(--edge-light);
+  color: var(--lcd);
+  padding: 18px 22px 16px;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr);
+  gap: 10px; overflow: hidden; min-height: 300px;
+}
+
+/* tuning scale: the one loud element */
+.scale { position: relative; height: 74px; }
+.scale .mhz {
+  position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between;
+  font-size: 11px; font-stretch: 75%; letter-spacing: .02em; color: var(--lcd-dim);
+}
+.ticks { position: absolute; left: 0; right: 0; top: 18px; height: 34px; }
+.tick { position: absolute; bottom: 0; width: 1px; height: 10px; background: var(--lcd-dim); transform: translateX(-.5px); }
+.tick.block { height: 16px; background: var(--lcd-mid); }
+.tick.found { height: 30px; width: 3px; transform: translateX(-1.5px); background: var(--lcd);
+  box-shadow: 0 0 8px rgb(var(--lcd-glow) / .65); border-radius: 1px; }
+.blocks { position: absolute; left: 0; right: 0; top: 56px; font-size: 11px; font-stretch: 75%; color: var(--lcd-mid); }
+.blocks span { position: absolute; transform: translateX(-50%); }
+.baseline { position: absolute; left: 0; right: 0; top: 52px; height: 1px; background: var(--lcd-dim); }
+.needle {
+  position: absolute; top: 12px; height: 50px; width: 2px; left: 0;
+  background: var(--signal); box-shadow: 0 0 10px rgb(255 91 31 / .8);
+  border-radius: 1px; transform: translateX(-1px);
+  transition: left .45s cubic-bezier(.3, .7, .2, 1), opacity .3s;
+}
+.needle::before { content: ""; position: absolute; top: -5px; left: -4px; border: 5px solid transparent; border-top-color: var(--signal); }
+.needle.off { opacity: 0; }
+
+.now { align-self: center; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 22px; align-items: center; }
+.now .text { min-width: 0; }
+.cover {
+  margin: 0; width: clamp(96px, 13vw, 168px); aspect-ratio: 1; max-width: 100%; border-radius: 8px; overflow: hidden;
+  background: rgb(0 0 0 / .35); box-shadow: 0 0 0 1px rgb(var(--lcd-glow) / .18), 0 6px 18px rgb(0 0 0 / .45);
+}
+.cover img { width: 100%; height: 100%; object-fit: contain; display: block; animation: fade .5s ease; }
+.cover[hidden] { display: none; }
+@keyframes fade { from { opacity: 0; } }
+.now h1 {
+  margin: 0; font-size: clamp(32px, 4.8vw, 62px); line-height: 1.02; font-weight: 760; font-stretch: 125%;
+  letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-shadow: 0 0 18px rgb(var(--lcd-glow) / .28);
+}
+.now.dim h1 { color: var(--lcd-mid); text-shadow: none; }
+/* next to a cover the name gets less room: smaller, up to two lines instead of an early ellipsis */
+.now.has-cover h1 { font-size: clamp(28px, 3.9vw, 54px); white-space: normal; text-wrap: balance;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 12px 0 0; font-stretch: 85%; font-size: 14px; }
+.meta div { display: flex; gap: 7px; align-items: baseline; }
+.meta dt { color: var(--lcd-dim); }
+.meta dd { margin: 0; }
+.track { margin: 14px 0 0; display: grid; gap: 1px; max-width: 60ch; }
+.track b { font-size: 20px; font-weight: 650; font-stretch: 100%; color: var(--lcd-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.track span { font-size: 15px; font-stretch: 90%; color: var(--lcd-mid); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.radiotext { margin: 14px 0 0; max-width: 60ch; color: var(--lcd-text); font-size: 15px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.news { margin: 12px 0 0; max-width: 60ch; color: var(--lcd-text); font-size: 14px; display: flex; gap: 9px; align-items: baseline; }
+.chip { flex: none; font-size: 11px; font-stretch: 80%; font-weight: 600; color: var(--glass); background: var(--lcd); border-radius: 4px; padding: 1px 6px; }
+.hint { margin: 12px 0 0; max-width: 56ch; color: var(--lcd-text); font-size: 14px; }
+.hint button { margin-top: 12px; background: var(--signal); color: var(--signal-ink); border: 0; border-radius: 8px; padding: 9px 16px; font-weight: 600; }
+
+.foot { display: flex; align-items: end; gap: 18px; min-height: 44px; }
+.foot canvas { flex: 1; height: 44px; min-width: 0; display: block; }
+.meter { display: flex; align-items: end; gap: 3px; height: 18px; }
+.meter i { width: 4px; border-radius: 1px; background: var(--lcd-dim); }
+.meter i:nth-child(1) { height: 30%; } .meter i:nth-child(2) { height: 47%; } .meter i:nth-child(3) { height: 64%; }
+.meter i:nth-child(4) { height: 82%; } .meter i:nth-child(5) { height: 100%; }
+.meter i.on { background: var(--lcd); box-shadow: 0 0 5px rgb(var(--lcd-glow) / .6); }
+.meter.weak i.on { background: var(--warn); box-shadow: none; }
+.lvl { font-size: 12px; font-stretch: 80%; color: var(--lcd-text); line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lvl b { display: block; font-size: 15px; font-weight: 650; font-stretch: 95%; color: var(--lcd); }
+.lvl:empty { display: none; }
+.status { font-size: 13px; font-stretch: 85%; text-align: right; color: var(--lcd-text); white-space: nowrap; }
+.status .led { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; background: var(--lcd-dim); vertical-align: 1px; }
+.status.ok .led { background: var(--lcd); box-shadow: 0 0 8px var(--lcd); }
+.status.wait .led { background: var(--warn); animation: blink 1s steps(2) infinite; }
+.status.bad .led { background: var(--signal); }
+@keyframes blink { 50% { opacity: .25; } }
+
+/* presets */
+.presets { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.preset {
+  position: relative; border: 0; border-radius: 9px; padding: 9px 10px 10px; text-align: left; min-width: 0;
+  background: linear-gradient(180deg, var(--btn-hi), var(--btn-lo));
+  box-shadow: inset 0 1px 0 var(--edge-light), 0 2px 3px rgb(var(--sh) / .25), 0 0 0 1px var(--btn-edge);
+  transition: transform .08s, box-shadow .08s;
+}
+.preset:active { transform: translateY(1px); box-shadow: inset 0 1px 3px rgb(var(--sh) / .3), 0 0 0 1px var(--btn-edge); }
+.preset .n { display: block; font-size: 12px; font-stretch: 75%; color: var(--ink-3); }
+.preset .s { display: block; font-weight: 600; font-stretch: 85%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.preset.empty .s { color: var(--ink-3); font-weight: 400; }
+.preset.on::after { content: ""; position: absolute; top: 10px; right: 10px; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--signal); box-shadow: 0 0 6px var(--signal); }
+
+/* transport */
+.transport { display: flex; align-items: center; gap: 14px; }
+.round {
+  display: grid; place-items: center; border: 0; border-radius: 50%; width: 46px; height: 46px;
+  background: linear-gradient(180deg, var(--btn-hi), var(--btn-lo));
+  box-shadow: inset 0 1px 0 var(--edge-light), 0 2px 4px rgb(var(--sh) / .28), 0 0 0 1px var(--btn-edge);
+}
+.round:active { box-shadow: inset 0 2px 4px rgb(var(--sh) / .3), 0 0 0 1px var(--btn-edge); }
+.round svg { width: 18px; height: 18px; fill: var(--ink); }
+.round.play { width: 68px; height: 68px; background: linear-gradient(180deg, var(--signal-hi), var(--signal) 55%, var(--signal-lo));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .45), 0 3px 8px rgb(226 74 18 / .45), 0 0 0 1px var(--signal-lo); }
+.round.play svg { width: 24px; height: 24px; fill: var(--signal-ink); }
+.round:disabled { opacity: .45; cursor: default; }
+
+.knob-wrap { display: flex; align-items: center; gap: 12px; margin-left: 18px; }
+.knob {
+  position: relative; width: 62px; height: 62px; border-radius: 50%; cursor: ns-resize; touch-action: none;
+  background: repeating-conic-gradient(from 0deg, var(--knob-a) 0 2deg, var(--knob-b) 2deg 4deg);
+  box-shadow: inset 0 0 0 7px rgb(255 255 255 / .12), 0 3px 6px rgb(var(--sh) / .3), 0 0 0 1px var(--btn-edge);
+}
+.knob::after { content: ""; position: absolute; inset: 9px; border-radius: 50%;
+  background: radial-gradient(circle at 40% 30%, var(--cap-a), var(--cap-b) 70%); box-shadow: 0 1px 2px rgb(var(--sh) / .35); }
+.knob .mark { position: absolute; z-index: 1; left: 50%; top: 11px; width: 3px; height: 13px; margin-left: -1.5px;
+  border-radius: 2px; background: var(--signal); transform-origin: 1.5px 20px; }
+.knob-label { font-size: 13px; font-stretch: 80%; color: var(--ink-2); line-height: 1.25; }
+.knob-label b { display: block; font-size: 17px; color: var(--ink); font-weight: 650; font-stretch: 100%; }
+
+.scan-btn { margin-left: auto; border: 0; border-radius: 10px; padding: 12px 18px; background: var(--scan-bg); color: var(--scan-ink);
+  font-weight: 600; font-stretch: 90%; box-shadow: 0 2px 4px rgb(var(--sh) / .3); }
+.scan-btn.busy { background: transparent; color: var(--ink); box-shadow: 0 0 0 1.5px var(--ink); }
+
+/* ---------- right column: stations / diagnosis ---------- */
+.list {
+  background: var(--face); border-radius: 18px; box-shadow: inset 0 1px 0 var(--edge-light), 0 1px 2px rgb(var(--sh) / .18);
+  display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; overflow: hidden;
+}
+.list header { display: flex; align-items: center; gap: 10px; padding: 14px 14px 10px; }
+.tabs { display: flex; flex: 1; gap: 2px; padding: 3px; border-radius: 10px; background: var(--case); }
+.tabs button { flex: 1; border: 0; background: none; border-radius: 8px; padding: 6px 10px; font-weight: 600; font-stretch: 95%; color: var(--ink-2); }
+.tabs button[aria-selected="true"] { background: var(--face-hi); color: var(--ink); box-shadow: 0 1px 2px rgb(var(--sh) / .2); }
+.icon-btn { border: 0; background: none; width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; color: var(--ink-2); }
+.icon-btn:hover { background: var(--row-hover); }
+.icon-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.pane { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+.pane[hidden] { display: none; }
+.search { padding: 0 14px 10px; display: flex; gap: 10px; align-items: baseline; }
+.search input { flex: 1; min-width: 0; border: 0; border-radius: 9px; padding: 9px 12px; background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--rule); user-select: text; }
+.search input::placeholder { color: var(--ink-3); }
+.search span { color: var(--ink-3); font-size: 12px; font-stretch: 85%; white-space: nowrap; }
+.rows { overflow-y: auto; padding: 0 8px 12px; }
+.group { margin: 6px 10px 4px; padding-top: 8px; display: flex; justify-content: space-between; gap: 8px;
+  font-size: 12px; font-stretch: 80%; color: var(--ink-2); border-top: 1px solid var(--rule); }
+.group:first-child { border-top: 0; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px;
+  border-radius: 9px; padding: 3px 4px 3px 0; position: relative; }
+.row:hover { background: var(--row-hover); }
+.row.cur { background: var(--row-cur); box-shadow: 0 1px 2px rgb(var(--sh) / .14); }
+.row.cur::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--signal); }
+.row .pick { border: 0; background: none; text-align: left; padding: 6px 10px 6px 10px; min-width: 0; border-radius: 9px;
+  display: flex; align-items: center; gap: 10px; font-weight: 550; }
+.row .pick span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.logo { flex: none; width: 30px; height: 30px; border-radius: 6px; overflow: hidden; display: grid; place-items: center;
+  background: var(--case); color: var(--ink-2); font-size: 13px; font-weight: 700; font-stretch: 110%; }
+.logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.badge { font-size: 11px; font-stretch: 75%; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--rule); border-radius: 5px; padding: 1px 6px; white-space: nowrap; }
+.star { border: 0; background: none; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; }
+.star svg { width: 17px; height: 17px; fill: none; stroke: var(--ink-3); stroke-width: 1.6; }
+.star.on svg { fill: var(--signal); stroke: var(--signal); }
+.star:disabled { opacity: .3; cursor: default; }
+.empty-list { padding: 24px 18px; color: var(--ink-2); max-width: 32ch; }
+
+/* diagnosis */
+.diag { overflow-y: auto; overflow-x: hidden; padding: 2px 16px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; font-variant-numeric: tabular-nums; }
+.diag h3 { margin: 0 0 2px; font-size: 13px; font-weight: 650; font-stretch: 90%; color: var(--ink-2); }
+.locks { display: grid; gap: 6px; }
+.lock { display: flex; align-items: center; gap: 9px; font-size: 14px; }
+.lock i { width: 10px; height: 10px; border-radius: 50%; background: var(--rule); box-shadow: inset 0 0 0 1px rgb(var(--sh) / .2); }
+.lock.on i { background: var(--good); box-shadow: 0 0 6px var(--good); }
+.lock.off i { background: var(--signal); }
+.lock span { margin-left: auto; color: var(--ink-3); font-size: 12px; font-stretch: 85%; }
+.figs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin: 0; }
+.figs div { min-width: 0; }
+.figs dt { font-size: 12px; font-stretch: 85%; color: var(--ink-2); }
+.figs dd { margin: 0; font-size: 19px; font-weight: 650; font-stretch: 95%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.figs dd small { font-size: 12px; font-weight: 400; color: var(--ink-3); margin-left: 3px; }
+.chart { display: grid; gap: 4px; }
+.chart .lbl { display: flex; justify-content: space-between; font-size: 12px; font-stretch: 85%; color: var(--ink-2); }
+.chart canvas { width: 100%; height: 56px; display: block; border-radius: 6px; background: var(--field); box-shadow: inset 0 0 0 1px var(--rule); }
+.diag-note { margin: 0; font-size: 13px; color: var(--ink-2); max-width: 40ch; }
+.diag-note.warn { color: var(--ink); padding: 10px 12px; border-radius: 9px; background: var(--face-hi); box-shadow: inset 3px 0 0 var(--signal); }
+.raw { margin: 0; font-size: 11px; font-stretch: 80%; color: var(--ink-3); }
+#diag-ctl, #diag-body { display: grid; gap: 14px; align-content: start; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+#diag-ctl:empty { display: none; }
+.mrow { display: flex; gap: 8px; }
+.mrow select { flex: 1; min-width: 0; border: 0; border-radius: 9px; padding: 8px 10px; background: var(--field);
+  color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); font: inherit; font-variant-numeric: tabular-nums; }
+.mbtn { border: 0; border-radius: 9px; padding: 8px 14px; background: var(--scan-bg); color: var(--scan-ink); font-weight: 600; white-space: nowrap; }
+.mbtn.busy { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.u1 { display: flex; align-items: baseline; gap: 10px; }
+.u1 b { font-size: 40px; line-height: 1; font-weight: 760; font-stretch: 110%; }
+.u1 span { color: var(--ink-2); font-size: 13px; font-stretch: 85%; }
+
+@media (max-width: 980px) {
+  .app { grid-template-columns: minmax(0, 1fr) 300px; }
+  .knob-label { display: none; }
+}
+/* narrow window / phone: stack, let the page scroll */
+@media (max-width: 760px) {
+  body { overflow: auto; }
+  .app { height: auto; grid-template-columns: minmax(0, 1fr); }
+  .plate { padding: 12px; gap: 12px; }
+  .display { min-height: 260px; padding: 14px 14px 12px; }
+  .now { gap: 14px; }
+  .cover { width: 84px; }
+  .now h1 { white-space: normal; font-size: 30px; text-wrap: balance; }
+  .scale .mhz span:nth-child(2), .scale .mhz span:nth-child(4) { visibility: hidden; }
+  .presets { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .transport { flex-wrap: wrap; gap: 10px; }
+  .knob-wrap { margin-left: 6px; }
+  .knob-label { display: block; }
+  .scan-btn { margin-left: 0; width: 100%; }
+  .list { min-height: 460px; }
+  .rows, .diag { max-height: 64vh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .needle, .preset { transition: none; }
+  .status.wait .led { animation: none; }
+  .cover img { animation: none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <main class="plate">
+    <section class="display" aria-live="polite">
+      <div class="scale" aria-hidden="true">
+        <div class="mhz"><span>174 MHz</span><span>190</span><span>206</span><span>222</span><span>240 MHz</span></div>
+        <div class="ticks" id="ticks"></div>
+        <div class="baseline"></div>
+        <div class="blocks" id="blocks"></div>
+        <div class="needle off" id="needle"></div>
+      </div>
+      <div class="now" id="now">
+        <figure class="cover" id="cover" hidden></figure>
+        <div class="text" id="now-text"></div>
+      </div>
+      <div class="foot">
+        <canvas id="viz" aria-hidden="true"></canvas>
+        <div class="meter" id="meter" role="img" aria-label="Antennenpegel"><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="lvl" id="lvl" aria-hidden="true"></div>
+        <div class="status" id="status"><span class="led"></span><span id="status-text">Bereit</span></div>
+      </div>
+    </section>
+
+    <nav class="presets" id="presets" aria-label="Stationstasten"></nav>
+
+    <div class="transport">
+      <button class="round" id="prev" aria-label="Vorheriger Sender" title="Vorheriger Sender (←)">
+        <svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
+      </button>
+      <button class="round play" id="play" aria-label="Abspielen" title="Abspielen / Stop (Leertaste)">
+        <svg viewBox="0 0 24 24" id="play-icon"><path d="M7 4.5v15L20 12z"/></svg>
+      </button>
+      <button class="round" id="next" aria-label="Nächster Sender" title="Nächster Sender (→)">
+        <svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>
+      </button>
+      <div class="knob-wrap">
+        <div class="knob" id="knob" role="slider" tabindex="0" aria-label="Lautstärke"
+             aria-valuemin="0" aria-valuemax="100" title="Lautstärke: ziehen, Mausrad oder ↑ ↓"><div class="mark" id="mark"></div></div>
+        <div class="knob-label"><b id="vol-text">70 %</b>Lautstärke</div>
+      </div>
+      <button class="scan-btn" id="scan">Sendersuchlauf</button>
+    </div>
+  </main>
+
+  <aside class="list">
+    <header>
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tab-st" aria-selected="true" aria-controls="pane-st">Sender</button>
+        <button role="tab" id="tab-dg" aria-selected="false" aria-controls="pane-dg" title="Diagnose (D)">Diagnose</button>
+      </div>
+      <button class="icon-btn" id="theme" aria-label="Darstellung"></button>
+    </header>
+    <div class="pane" id="pane-st" role="tabpanel">
+      <div class="search"><input id="q" type="search" placeholder="Sender suchen" aria-label="Sender suchen"><span id="count"></span></div>
+      <div class="rows" id="rows"></div>
+    </div>
+    <div class="pane" id="pane-dg" role="tabpanel" hidden>
+      <div class="diag" id="diag"><div id="diag-ctl"></div><div id="diag-body"></div></div>
+    </div>
+  </aside>
+</div>
+<audio id="audio" preload="none"></audio>
+
+<script>
+const $ = id => document.getElementById(id);
+// prefs live in the backend (prefs.json); loaded once in boot(), saved debounced
+let PREFS = {};
+const store = {
+  get(k, d) { return k in PREFS ? PREFS[k] : d; },
+  set(k, v) {
+    PREFS[k] = v;
+    clearTimeout(store.t);
+    store.t = setTimeout(() => fetch('/api/prefs', { method: 'POST', body: JSON.stringify(PREFS) }).catch(() => {}), 400);
+  },
+};
+const BAND = [174000, 240000];
+const pos = khz => ((khz - BAND[0]) / (BAND[1] - BAND[0]) * 100) + '%';
+const sid = s => `${s.freq}/${s.sub}/${s.name}`;
+const mhz = hz => (hz / 1e6).toLocaleString('de-CH', { minimumFractionDigits: 3 }) + ' MHz';
+const num = (v, d = 1) => v.toLocaleString('de-CH', { minimumFractionDigits: d, maximumFractionDigits: d });
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// only touch the DOM when the markup changed: keeps images from reloading on every poll
+const setHTML = (el, html) => { if (el._h !== html) { el._h = html; el.innerHTML = html; } };
+
+let S = { stations: [], channels: [], scan: {}, play: {}, ffmpeg: true };
+let cur = 0, presets = [], vol = 70, theme = 'system', tab = 'st';
+let wantPlay = false, audioOk = false, playT = 0;
+
+/* ---------- reception figures ---------- */
+// bars come from the backend (radio.signal_bars: the chip's error rate in RAON's antenna-level steps, 0..4)
+const BAR_NAMES = ['kein Signal', 'schwach', 'mittel', 'gut', 'sehr gut'];
+const chFreq = name => ((S.channels.find(([n]) => n === name) || [])[1]);   // kHz
+const measuring = () => !!(S.measure && S.measure.running);
+// antenna level: u1 of the vendor tune, read live from the chip (radio.py _read_level); fresh = younger than 4 s
+const level = () => (S.level && Date.now() / 1000 - S.level.t < 4) ? S.level : null;
+const levelBars = u => u < 300 ? 0 : u < 1000 ? 1 : u < 3000 ? 2 : u < 6500 ? 3 : u < 15000 ? 4 : 5;
+function levelText(l) {
+  const th = l.threshold || 6500;
+  if (l.u1 < 300) return 'Nur Rauschen: auf diesem Kanal kommt kein DAB-Signal an.';
+  if (l.u1 < th) return `Zu schwach zum Einrasten: ${l.u1} von nötigen ${th}. Antenne verschieben, Richtung Fenster, weg vom PC.`;
+  return 'Stark genug zum Einrasten.';
+}
+function dlsParts(d) {
+  if (!d) return null;
+  const tag = t => (d.tags || []).find(x => x.type === t)?.text;
+  return { artist: tag('ITEM.ARTIST') || tag('ITEM.BAND'), title: tag('ITEM.TITLE'),
+           news: tag('INFO.NEWS') || tag('INFO.NEWS.LOCAL'), text: (d.text || '').trim() };
+}
+
+/* ---------- audio ---------- */
+const audio = $('audio');
+let ctx, gain, analyser;
+function ensureGraph() {
+  if (ctx) return ctx.resume();
+  ctx = new AudioContext();
+  const src = ctx.createMediaElementSource(audio);
+  analyser = ctx.createAnalyser(); analyser.fftSize = 256; analyser.smoothingTimeConstant = .78;
+  gain = ctx.createGain(); gain.gain.value = (vol / 100) ** 2;
+  src.connect(analyser); analyser.connect(gain); gain.connect(ctx.destination);
+}
+function play(i = cur) {
+  if (!S.stations[i] || S.scan.running) return;
+  cur = i; store.set('dab.cur', cur);
+  ensureGraph();
+  wantPlay = true; audioOk = false; playT = performance.now();
+  audio.src = `/stream?i=${i}&t=${Date.now()}`;
+  audio.play().catch(() => {});
+  render();
+}
+function stop() {
+  wantPlay = false; audioOk = false;
+  audio.pause(); audio.removeAttribute('src'); audio.load();
+  fetch('/api/stop', { method: 'POST' });
+  render();
+}
+audio.addEventListener('playing', () => { audioOk = true; render(); });
+audio.addEventListener('waiting', () => { audioOk = false; render(); });
+const step = d => {
+  if (!S.stations.length) return;
+  const i = (cur + d + S.stations.length) % S.stations.length;
+  wantPlay ? play(i) : (cur = i, store.set('dab.cur', cur), render());
+};
+
+/* ---------- volume knob ---------- */
+function setVol(v) {
+  vol = Math.max(0, Math.min(100, Math.round(v)));
+  store.set('dab.vol', vol);
+  if (gain) gain.gain.setTargetAtTime((vol / 100) ** 2, ctx.currentTime, .03);
+  $('mark').style.transform = `rotate(${-135 + vol * 2.7}deg)`;
+  $('vol-text').textContent = vol + ' %';
+  $('knob').setAttribute('aria-valuenow', vol);
+  $('knob').setAttribute('aria-valuetext', vol + ' Prozent');
+}
+(() => {
+  const k = $('knob');
+  let y0, v0;
+  k.addEventListener('pointerdown', e => { y0 = e.clientY; v0 = vol; k.setPointerCapture(e.pointerId); });
+  k.addEventListener('pointermove', e => { if (y0 !== undefined) setVol(v0 + (y0 - e.clientY) * .6); });
+  k.addEventListener('pointerup', () => { y0 = undefined; });
+  k.addEventListener('wheel', e => { e.preventDefault(); setVol(vol - Math.sign(e.deltaY) * 4); }, { passive: false });
+  k.addEventListener('keydown', e => {
+    const d = { ArrowUp: 5, ArrowRight: 5, ArrowDown: -5, ArrowLeft: -5, PageUp: 10, PageDown: -10 }[e.key];
+    if (d) { e.preventDefault(); e.stopPropagation(); setVol(vol + d); }
+  });
+})();
+
+/* ---------- theme + tabs ---------- */
+const THEME_ICONS = {
+  system: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></svg>',
+  light: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>',
+  dark: '<svg viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></svg>',
+};
+const THEME_NAMES = { system: 'wie Windows', light: 'hell', dark: 'dunkel' };
+const HOST_THEME = document.documentElement.dataset.theme;  // a host page may preset one; "system" restores it
+function setTheme(t) {
+  theme = t; store.set('dab.theme', t);
+  if (t === 'system') HOST_THEME ? (document.documentElement.dataset.theme = HOST_THEME) : document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.dataset.theme = t;
+  $('theme').innerHTML = THEME_ICONS[t];
+  $('theme').title = `Darstellung: ${THEME_NAMES[t]} (klicken zum Wechseln)`;
+  $('theme').setAttribute('aria-label', `Darstellung: ${THEME_NAMES[t]}`);
+  readColors();
+}
+function setTab(t) {
+  tab = t; store.set('dab.tab', t);
+  $('tab-st').setAttribute('aria-selected', t === 'st'); $('tab-dg').setAttribute('aria-selected', t === 'dg');
+  $('pane-st').hidden = t !== 'st'; $('pane-dg').hidden = t !== 'dg';
+  render();
+}
+let C = {};
+function readColors() {
+  const cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
+  C = { lcd: v('--lcd'), dim: v('--lcd-dim'), glow: v('--lcd-glow'), signal: v('--signal'), ink3: v('--ink-3'), rule: v('--rule'), ink2: v('--ink-2') };
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
+new MutationObserver(readColors).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+/* ---------- presets ---------- */
+function togglePreset(s) {
+  const id = sid(s), at = presets.indexOf(id);
+  if (at >= 0) presets.splice(at, 1); else if (presets.length < 6) presets.push(id);
+  store.set('dab.presets', presets); render();
+}
+function presetIndex(n) {
+  const id = presets[n];
+  return id ? S.stations.findIndex(s => sid(s) === id) : -1;
+}
+
+/* ---------- rendering ---------- */
+function renderScale() {
+  const found = new Set(S.stations.map(s => s.freq / 1000));
+  setHTML($('ticks'), S.channels.map(([n, k]) =>
+    `<i class="tick${n.endsWith('A') ? ' block' : ''}${found.has(k) ? ' found' : ''}" style="left:${pos(k)}"></i>`).join(''));
+  setHTML($('blocks'), S.channels.filter(([n]) => n.endsWith('A'))
+    .map(([n, k]) => `<span style="left:${pos(k)}">${n.slice(0, -1)}</span>`).join(''));
+  const st = S.stations[cur];
+  const at = S.scan.running ? (chFreq(S.scan.channel) || BAND[0]) : measuring() ? chFreq(S.measure.channel)
+           : st ? st.freq / 1000 : null;
+  $('needle').classList.toggle('off', at === null);
+  if (at !== null) $('needle').style.left = pos(at);
+}
+
+function signal() {
+  const p = S.play, st = S.stations[cur], r = S.radio || {};
+  if (S.scan.running) return ['wait', `Suchlauf ${S.scan.step} von ${S.scan.total}`];
+  if (measuring()) return ['wait', `Antennen-Messung auf ${S.measure.channel}`];
+  if (!S.ffmpeg) return ['bad', 'Audio-Wandler (ffmpeg) fehlt'];
+  if (!wantPlay) { const e = p.error || (!r.connected && r.error); return [e ? 'bad' : '', e || 'Bereit']; }
+  if (p.error) return ['bad', p.error];
+  if (audioOk && p.bytes > 0) return ['ok', p.signal == null ? 'Empfang' : `Empfang ${BAR_NAMES[p.bars || 0]}`];
+  if (p.running && p.bytes > 0) return ['wait', 'Puffert…'];
+  if (p.phase === 'audio') return ['wait', 'Warte auf Audiodaten…'];
+  return ['wait', `Stimme ab auf ${st ? st.channel : '?'}…`];
+}
+
+function renderNow() {
+  const box = $('now'), text = $('now-text'), cover = $('cover'), st = S.stations[cur], sc = S.scan, p = S.play;
+  if (sc.running || measuring()) {
+    const ch = sc.running ? sc.channel : S.measure.channel, k = chFreq(ch);
+    box.className = 'now'; cover.hidden = true;
+    setHTML(text, `<h1>${sc.running ? 'Suchlauf' : 'Antennen-Messung'}</h1><dl class="meta">
+      <div><dt>Kanal</dt><dd>${ch || '…'}</dd></div>
+      <div><dt>Frequenz</dt><dd>${k ? mhz(k * 1000) : '…'}</dd></div>
+      ${sc.running ? `<div><dt>Gefunden</dt><dd>${sc.found || 0} Sender</dd></div>` : ''}</dl>`);
+    return;
+  }
+  if (!st) {
+    box.className = 'now dim'; cover.hidden = true;
+    setHTML(text, `<h1>Keine Sender</h1><p class="hint">${esc(sc.note || 'Ein Suchlauf prüft alle 41 DAB-Kanäle und dauert etwa 15 Sekunden.')}
+      ${sc.note ? ' Die Antennen-Messung unter Diagnose zeigt, wie viel Signal ankommt.' : ''}
+      <br><button id="scan-cta">Suchlauf starten</button></p>`);
+    $('scan-cta').onclick = startScan;
+    return;
+  }
+  const live = wantPlay && p.running && p.index === cur;
+  const img = (live && p.slide) || st.logo;
+  cover.hidden = !img;
+  setHTML(cover, img ? `<img src="${esc(img)}" alt="${live && p.slide ? 'Bild zur Sendung' : 'Senderbild'}">` : '');
+  const d = live ? dlsParts(p.dls) : null;
+  let dls = '';
+  if (d && (d.title || d.artist)) dls = `<p class="track">${d.title ? `<b>${esc(d.title)}</b>` : ''}${d.artist ? `<span>${esc(d.artist)}</span>` : ''}</p>`;
+  if (d && d.news) dls += `<p class="news"><span class="chip">Nachrichten</span><span>${esc(d.news)}</span></p>`;
+  else if (d && d.text && !(d.title || d.artist)) dls = `<p class="radiotext">${esc(d.text)}</p>`;
+  const noSignal = !wantPlay && p.error && p.error.startsWith('Kein Empfang');
+  box.className = 'now' + (wantPlay ? '' : ' dim') + (img ? ' has-cover' : '');
+  setHTML(text, `<h1 title="${esc(st.name)}">${esc(st.name)}</h1><dl class="meta">
+    ${st.ensemble ? `<div><dt>Ensemble</dt><dd>${esc(st.ensemble)}</dd></div>` : ''}
+    <div><dt>Kanal</dt><dd>${st.channel}</dd></div>
+    <div><dt>Frequenz</dt><dd>${mhz(st.freq)}</dd></div>
+    <div><dt>Format</dt><dd>${st.codec === 'aac' ? `DAB+ ${st.bitrate} kbit/s` : 'DAB (MP2)'}</dd></div></dl>
+    ${dls}
+    ${noSignal ? `<p class="hint">${esc(p.error)}. Die Antennen-Messung unter Diagnose zeigt das Signal live, während du die Antenne bewegst.</p>` : ''}
+    ${!wantPlay && sc.note ? `<p class="hint">${esc(sc.note)}</p>` : ''}`);
+}
+
+function renderMeter() {
+  const l = level(), n = l ? levelBars(l.u1) : 0, th = l && (l.threshold || 6500);
+  [...$('meter').children].forEach((b, i) => b.classList.toggle('on', i < n));
+  $('meter').classList.toggle('weak', !!l && l.u1 < th);
+  const label = l ? `Antennenpegel ${l.channel}: ${l.u1}, für Empfang nötig ${th}` : 'Antennenpegel: kein Messwert';
+  $('meter').setAttribute('aria-label', label);
+  $('meter').title = label;
+  setHTML($('lvl'), l ? `<b>${l.u1}</b>${esc(l.channel)} Pegel` : '');
+}
+
+function renderPresets() {
+  setHTML($('presets'), [0, 1, 2, 3, 4, 5].map(n => {
+    const i = presetIndex(n), st = S.stations[i];
+    return `<button class="preset${st ? '' : ' empty'}${st && i === cur && wantPlay ? ' on' : ''}" data-n="${n}"
+      title="${st ? esc(st.name) + ' (Taste ' + (n + 1) + ')' : 'Mit dem Stern in der Senderliste belegen'}">
+      <span class="n">${n + 1}</span><span class="s">${st ? esc(st.name) : 'Frei'}</span></button>`;
+  }).join(''));
+}
+
+function renderList() {
+  const q = $('q').value.trim().toLowerCase();
+  $('count').textContent = S.stations.length ? `${S.stations.length} gespeichert` : '';
+  if (!S.stations.length) {
+    setHTML($('rows'), `<p class="empty-list">Noch keine Sender gespeichert. Starte einen Suchlauf, dann erscheinen sie hier nach Ensemble sortiert.</p>`);
+    return;
+  }
+  let html = '', group = null;
+  S.stations.forEach((s, i) => {
+    if (q && !s.name.toLowerCase().includes(q) && !s.ensemble.toLowerCase().includes(q)) return;
+    const g = `${s.ensemble}|${s.channel}`;
+    if (g !== group) { group = g; html += `<div class="group"><span>${esc(s.ensemble || 'Unbenanntes Ensemble')}</span><span>${s.channel}</span></div>`; }
+    const fav = presets.includes(sid(s));
+    const logo = s.logo ? `<img src="${esc(s.logo)}" alt="">` : esc((s.name.match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase());
+    html += `<div class="row${i === cur ? ' cur' : ''}">
+      <button class="pick" data-i="${i}"><span class="logo" aria-hidden="true">${logo}</span><span>${esc(s.name)}</span></button>
+      <span class="badge">${s.codec === 'aac' ? 'DAB+' : 'DAB'}</span>
+      <button class="star${fav ? ' on' : ''}" data-fav="${i}" ${!fav && presets.length >= 6 ? 'disabled' : ''}
+        aria-label="${fav ? 'Von Stationstaste entfernen' : 'Auf Stationstaste legen'}" aria-pressed="${fav}">
+        <svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.8z"/></svg></button></div>`;
+  });
+  setHTML($('rows'), html || `<p class="empty-list">Kein Sender passt zu „${esc(q)}“.</p>`);
+}
+
+const lockRow = (on, label, sub) => `<div class="lock ${on ? 'on' : 'off'}"><i></i>${label}<span>${sub}</span></div>`;
+
+function stickNote() {
+  const r = S.radio || {};
+  return r.connected
+    ? `<p class="raw">Stick ${esc(r.manufacturer || '?')}, Firmware-Stufe ${r.fw}, Audio über ${r.path === 'Chip' ? 'die Chip-Register' : 'den USB-Controller'}. Treiber: DABplay+-Referenz (Hersteller-Tuning-Routine).</p>`
+    : `<p class="diag-note warn">${esc(r.error || 'Verbinde mit dem DAB-Stick…')}</p>`;
+}
+
+function renderDiag() {
+  if (tab !== 'dg') return;
+  const p = S.play, sc = S.scan, m = S.measure;
+  if (sc.running) return renderScanLog();
+  if (wantPlay && p.running) return renderLive();
+  // idle: the antenna placement tool, plus what the last scan saw
+  const ch = store.get('dab.mch', '12C'), run = measuring(), t = m && m.channel === ch ? m.last : null;
+  const best = (sc.log || []).filter(e => e.u1).sort((a, b) => b.u1 - a.u1).slice(0, 5);
+  let verdict = '';
+  if (t) verdict = t.lock
+    ? `<p class="diag-note">Eingerastet${m.ensemble ? `: Ensemble „${esc(m.ensemble)}“` : ''}${m.fib_ok + m.fib_bad ? `, FIC-CRC ${num(m.fib_ok / (m.fib_ok + m.fib_bad) * 100, 0)} % gut` : ''}. Ein Suchlauf sollte hier Sender finden.</p>`
+    : `<p class="diag-note warn">${esc(t.text)}${t.sync === 3 && t.u1 < 1000 ? '. Der Chip sieht etwas Energie, aber kein auswertbares DAB-Signal.' : ''}</p>`;
+  setHTML($('diag-ctl'), `
+    <section class="locks"><h3>Antennenpegel</h3>
+      <p class="diag-note">Zeigt live, wie viel DAB-Signal am Demodulator ankommt (Signalmetrik u1 der Hersteller-Routine). Empfang ab etwa 6500, echte Multiplexe liegen bei 10 000 bis 30 000. Antenne bewegen und den Wert beobachten. Der Einrast-Test stimmt den Kanal zusätzlich immer wieder komplett ab.</p>
+      <div class="mrow"><select id="m-ch" aria-label="Kanal">${S.channels.map(([n, k]) =>
+        `<option value="${n}"${n === ch ? ' selected' : ''}>${n}  ${(k / 1000).toFixed(3)} MHz</option>`).join('')}</select>
+        <button class="mbtn${run ? ' busy' : ''}" id="m-go">${run ? 'Test stoppen' : 'Einrast-Test'}</button></div>
+    </section>`);
+  const l = level() && level().channel === ch ? level() : null;
+  setHTML($('diag-body'), `
+    ${l ? `<div class="u1"><b>${l.u1}</b><span>u1 auf ${esc(l.channel)}, nötig ${l.threshold || 6500}</span></div>
+      <p class="diag-note${l.u1 < (l.threshold || 6500) ? ' warn' : ''}">${esc(levelText(l))}</p>
+      <div class="chart"><div class="lbl"><span>Antennenpegel, letzte Werte</span><span id="u1-range"></span></div><canvas id="ch-u1"></canvas></div>`
+      : '<p class="diag-note">Warte auf den ersten Messwert…</p>'}
+    ${t ? `<section class="locks"><h3>Einrast-Test${m.count ? `, ${m.count} Versuche` : ''}</h3>${verdict}</section>` : ''}
+    ${best.length && !run ? `<section class="locks"><h3>Letzter Suchlauf, stärkste Kanäle</h3>
+      ${best.map(e => lockRow(e.lock, `${e.channel}${e.ensemble ? ` „${esc(e.ensemble)}“` : ''}`, `u1 ${e.u1}`)).join('')}</section>` : ''}
+    ${stickNote()}`);
+  if (l) chart($('ch-u1'), l.history || [], 20, 30000, 'u1-range', { log: true, threshold: l.threshold || 6500,
+    label: 'logarithmisch, Linie = nötiger Pegel' });
+}
+
+function renderScanLog() {
+  const sc = S.scan;
+  setHTML($('diag-ctl'), '');
+  setHTML($('diag-body'), `<section class="locks"><h3>Suchlauf, Kanal ${sc.step} von ${sc.total}</h3>
+    ${(sc.log || []).filter(e => e.u1 || e.lock).map(e => lockRow(e.lock, `${e.channel}${e.ensemble ? ` „${esc(e.ensemble)}“` : ''}`,
+      `u1 ${e.u1}${e.lock ? `, ${e.stations} Sender` : ''}`)).join('') || '<p class="diag-note">Bisher keine Spur eines Multiplexes.</p>'}
+    </section><p class="diag-note">Kanäle ohne Eintrag zeigten kein DAB-Signal.</p>${stickNote()}`);
+}
+
+function renderLive() {
+  const p = S.play, st = S.stations[cur], t = p.tune || {}, d = p.dec || {}, aac = st && st.codec === 'aac';
+  const fib = p.fib_ok + p.fib_bad, sf = (d.sf_ok || 0) + (d.sf_bad || 0);
+  const cer = p.signal == null || p.signal >= 2000 ? '–' : `${num(p.signal / 100, 2)}<small>%</small>`;
+  let note = '';
+  if (p.phase === 'tune') note = `Stimme ab auf ${st.channel}, Versuch läuft${t.u1 != null ? ` (zuletzt: ${esc(t.text)})` : ''}.`;
+  else if (aac && sf > 10 && d.sf_bad / sf > .1) note = 'Eingerastet, aber viele Audio-Superframes sind defekt. Die Antenne etwas verschieben senkt meist die Fehlerrate.';
+  setHTML($('diag-ctl'), '');
+  setHTML($('diag-body'), `
+    <section class="locks"><h3>Empfang ${esc(st.channel)}</h3>
+      ${lockRow(t.lock, 'Demodulator eingerastet', t.loopB ? `nach ${t.loopB} Runden` : 'Hersteller-Routine')}
+      ${lockRow(fib > 0 && p.fib_ok / fib > .5, 'FIC gültig', 'CRC')}
+      ${aac ? lockRow(d.sync, 'Audio-Rahmen synchron', 'DAB+') : ''}
+    </section>
+    ${note ? `<p class="diag-note warn">${note}</p>` : ''}
+    <dl class="figs">
+      <div><dt>Antennenpegel live</dt><dd>${level() ? level().u1 : '–'}<small>${t.threshold ? `nötig ${t.threshold}` : ''}</small></dd></div>
+      <div><dt>u1 beim Einrasten</dt><dd>${t.u1 ?? '–'}</dd></div>
+      <div><dt>SNR beim Einrasten</dt><dd>${t.snr ? num(t.snr) : '–'}<small>${t.snr ? 'dB' : ''}</small></dd></div>
+      <div><dt>Kanalfehlerrate</dt><dd>${cer}</dd></div>
+      <div><dt>Qualitätswert q</dt><dd>${t.q ?? '–'}<small>${t.q != null ? 'kleiner ist besser' : ''}</small></dd></div>
+      <div><dt>FIC-CRC</dt><dd>${fib ? `${num(p.fib_ok / fib * 100, 1)}<small>% gut</small>` : '–'}</dd></div>
+      <div><dt>FIC-Blöcke defekt</dt><dd>${p.fib_bad}<small>von ${fib}</small></dd></div>
+      ${aac ? `<div><dt>Superframes defekt</dt><dd>${d.sf_bad ?? '–'}<small>${sf ? `von ${sf}` : ''}</small></dd></div>
+      <div><dt>RS-Korrekturen</dt><dd>${d.rs ?? '–'}</dd></div>` : ''}
+    </dl>
+    <div class="chart"><div class="lbl"><span>Kanalfehlerrate, letzte 2 Minuten</span><span id="cer-range"></span></div><canvas id="ch-cer"></canvas></div>
+    ${d.fmt ? `<p class="diag-note">Audioformat: ${esc(d.fmt)}</p>` : ''}
+    ${stickNote()}`);
+  chart($('ch-cer'), p.history || [], 0, 2000, 'cer-range', { label: '0 bis 20 %, 2000 = kein Signal' });
+}
+
+function chart(cv, vals, lo, hi, rangeId, opt = {}) {
+  if (!cv) return;
+  const w = cv.clientWidth, hgt = cv.clientHeight, dpr = devicePixelRatio || 1;
+  cv.width = w * dpr; cv.height = hgt * dpr;
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const f = v => opt.log ? Math.log10(v) : v;
+  const y = v => hgt - 4 - (f(Math.max(lo, Math.min(hi, v))) - f(lo)) / (f(hi) - f(lo)) * (hgt - 8);
+  const guide = opt.threshold ?? (lo + hi) / 2;
+  g.strokeStyle = opt.threshold ? C.ink2 : C.rule; g.lineWidth = 1; g.setLineDash([3, 3]);
+  g.beginPath(); g.moveTo(0, y(guide)); g.lineTo(w, y(guide)); g.stroke(); g.setLineDash([]);
+  $(rangeId).textContent = opt.label || '';
+  if (vals.length < 2) return;
+  const x = i => w - (vals.length - 1 - i) * (w / 119);
+  g.beginPath(); vals.forEach((v, i) => i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v)));
+  g.strokeStyle = C.signal; g.lineWidth = 1.6; g.stroke();
+  g.lineTo(x(vals.length - 1), hgt); g.lineTo(x(0), hgt); g.closePath();
+  g.fillStyle = 'rgb(255 91 31 / .12)'; g.fill();
+  g.fillStyle = C.signal; g.beginPath(); g.arc(x(vals.length - 1), y(vals[vals.length - 1]), 2.6, 0, 7); g.fill();
+}
+
+function render() {
+  renderScale(); renderNow(); renderMeter(); renderPresets(); renderList(); renderDiag();
+  const [cls, text] = signal();
+  $('status').className = 'status ' + cls;
+  $('status-text').textContent = text;
+  const scanning = S.scan.running;
+  $('scan').textContent = scanning ? 'Suchlauf abbrechen' : 'Sendersuchlauf';
+  $('scan').classList.toggle('busy', scanning);
+  $('play').disabled = scanning || !S.stations.length;
+  $('play').setAttribute('aria-label', wantPlay ? 'Stop' : 'Abspielen');
+  setHTML($('play-icon'), wantPlay ? '<rect x="6" y="6" width="12" height="12" rx="1.5"/>' : '<path d="M7 4.5v15L20 12z"/>');
+}
+
+/* ---------- visualizer ---------- */
+const cv = $('viz'), g2 = cv.getContext('2d');
+const bins = new Uint8Array(128);
+function draw() {
+  const w = cv.clientWidth, h = cv.clientHeight, dpr = devicePixelRatio || 1;
+  if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+  g2.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g2.clearRect(0, 0, w, h);
+  const n = Math.max(16, Math.floor(w / 7));
+  const live = analyser && wantPlay && audioOk;
+  if (live) analyser.getByteFrequencyData(bins);
+  for (let i = 0; i < n; i++) {
+    const v = live ? bins[Math.floor(i * 80 / n)] / 255 : 0;
+    const bh = Math.max(2, v * h);
+    g2.fillStyle = live ? `rgb(${C.glow} / ${.35 + v * .65})` : C.dim;
+    g2.fillRect(i * 7, h - bh, 4, bh);
+  }
+  requestAnimationFrame(draw);
+}
+
+/* ---------- wiring ---------- */
+async function startScan() {
+  if (S.scan.running) { await fetch('/api/scan/stop', { method: 'POST' }); return; }
+  if (wantPlay) stop();
+  await fetch('/api/scan', { method: 'POST' });
+  poll(true);
+}
+$('scan').onclick = startScan;
+$('play').onclick = () => wantPlay ? stop() : play();
+$('prev').onclick = () => step(-1);
+$('next').onclick = () => step(1);
+$('q').oninput = render;
+$('diag').addEventListener('click', async e => {
+  if (!e.target.closest('#m-go')) return;
+  if (measuring()) await fetch('/api/measure/stop', { method: 'POST' });
+  else {
+    if (wantPlay) stop();
+    await fetch('/api/measure?ch=' + encodeURIComponent(store.get('dab.mch', '12C')), { method: 'POST' });
+  }
+  poll(true);
+});
+$('diag').addEventListener('change', async e => {
+  if (e.target.id !== 'm-ch') return;
+  store.set('dab.mch', e.target.value);
+  if (measuring()) await fetch('/api/measure?ch=' + encodeURIComponent(e.target.value), { method: 'POST' });
+  render();
+});
+$('tab-st').onclick = () => setTab('st');
+$('tab-dg').onclick = () => setTab('dg');
+$('theme').onclick = () => setTheme({ system: 'light', light: 'dark', dark: 'system' }[theme]);
+$('rows').onclick = e => {
+  const p = e.target.closest('[data-i]'), f = e.target.closest('[data-fav]');
+  if (f) togglePreset(S.stations[+f.dataset.fav]);
+  else if (p) play(+p.dataset.i);
+};
+$('presets').onclick = e => {
+  const b = e.target.closest('[data-n]'); if (!b) return;
+  const i = presetIndex(+b.dataset.n); if (i >= 0) play(i);
+};
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') { if (e.key === 'Escape') e.target.blur(); return; }
+  if (e.key === ' ' && e.target === document.body) { e.preventDefault(); wantPlay ? stop() : play(); }
+  else if (e.key === 'ArrowRight') step(1);
+  else if (e.key === 'ArrowLeft') step(-1);
+  else if (e.key === 'ArrowUp') setVol(vol + 5);
+  else if (e.key === 'ArrowDown') setVol(vol - 5);
+  else if (/^[1-6]$/.test(e.key)) { const i = presetIndex(+e.key - 1); if (i >= 0) play(i); }
+  else if (e.key === '/') { e.preventDefault(); setTab('st'); $('q').focus(); }
+  else if (e.key === 'd' || e.key === 'D') setTab(tab === 'dg' ? 'st' : 'dg');
+});
+
+let monCh = null;
+function syncMonitor() {
+  const st = S.stations[cur];
+  const ch = (tab === 'dg' || !st) ? store.get('dab.mch', '12C') : st.channel;
+  if (ch && ch !== monCh && S.radio && S.radio.connected) {
+    monCh = ch;
+    fetch('/api/monitor?ch=' + encodeURIComponent(ch), { method: 'POST' }).catch(() => { monCh = null; });
+  }
+}
+
+let timer;
+async function poll(once) {
+  clearTimeout(timer);
+  try {
+    S = await (await fetch('/api/state')).json();
+    if (cur >= S.stations.length) cur = 0;
+    const t = performance.now();
+    if (wantPlay && !S.play.running && S.play.restart) play(cur);  // service changed its sample rate
+    // stream ended on the server side (stick unplugged, tuner crashed): reset instead of "searching" forever
+    else if (wantPlay && !S.play.running && (S.play.error || t - playT > 4000)) {
+      wantPlay = false; audioOk = false; audio.pause(); audio.removeAttribute('src');
+      if (!S.play.error) S.play.error = 'Wiedergabe beendet';
+    }
+    syncMonitor();
+    render();
+  } catch {}
+  timer = setTimeout(poll, 500);
+}
+(async function boot() {
+  try { PREFS = await (await fetch('/api/prefs')).json(); } catch {}
+  cur = store.get('dab.cur', 0);
+  presets = store.get('dab.presets', []);
+  setTheme(store.get('dab.theme', 'system'));
+  setVol(store.get('dab.vol', 70));
+  setTab(store.get('dab.tab', 'st'));
+  poll();
+  draw();
+})();
+</script>
+</body>
+</html>

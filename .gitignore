@@ -4,3 +4,11 @@
 dab_scan
 dab_mp2
 dab_aac
+# build outputs and bundled binaries (build.sh makes or copies them)
+*.exe
+*.dll
+__pycache__/
+# runtime data of a dev run
+slides/
+stations.json
+prefs.json

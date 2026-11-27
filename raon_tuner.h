@@ -28,6 +28,7 @@
 #include <thread>
 #include <atomic>
 #include <vector>
+#include <string>
 #include <libusb-1.0/libusb.h>
 
 class FicObserver {
@@ -38,6 +39,23 @@ public:
 class MscObserver {
 public:
 	virtual void mscData(const std::vector<uint8_t>& data) {}
+};
+
+// Reception figures, formulas from the Raontech MTV318 SDK (rtvTDMB_GetRSSI/GetCNR/GetCER/GetBER).
+struct SignalStats {
+    // Pages: the SDK's OFDM_PAGE/FEC_PAGE (0x02/0x03) are this port's 0x06 (FM) and 0x09 (DD); the port's
+    // soft reset, OFDM init and FEC init write the SDK's values there.
+    bool ofdmLock{false};          // DD 0x37 bit 0
+    bool fecLock{false};           // DD 0xFB & 0x03 == 0x03
+    bool clockLock{false};         // RF 0x15 bit 0: ADC clock synthesizer
+    bool pllLock{false};           // RF 0x15 bit 1: RF PLL
+    uint8_t raw37{0}, rawFB{0}, rawCF{0}, rawRf15{0}; // DD 0x37, DD 0xFB, FM 0xCF (DAB sync/scan state), RF 0x15
+    double rssiDbm{0};             // from RF AGC + LNA gain
+    double snrDb{0};               // 0 when the demodulator reports nothing
+    uint32_t cer{2000};            // channel error rate in 1e-4, 2000 = no service
+    uint32_t ber{2000};            // bit error rate in 1e-5, 2000 = no RS sync
+    uint32_t mscOverruns{0};       // MSC buffer over/underruns (data lost)
+    uint32_t samples{0};           // completed polling rounds
 };
 
 class RaonTunerInput {
@@ -56,6 +74,11 @@ public:
 
     void setFicObserver(FicObserver* fic_observer) { m_fic_observer = fic_observer; };
     void setMscObserver(MscObserver* msc_observer) { m_msc_observer = msc_observer; };
+
+    // One round-robin step of signal measurement; call once per readData() so register traffic
+    // stays small between MSC reads. A full round takes 4 calls.
+    void pollSignal();
+    const SignalStats& signal() const { return m_signal; }
 
     std::string getDeviceName() const;
 
@@ -77,6 +100,9 @@ private:
 
     int m_antLvlCnt{10};
     uint8_t m_prevAntennaLvl{0};
+
+    SignalStats m_signal;
+    uint8_t m_signalStep{0};
 
 private:
     enum REGISTER_PAGE {

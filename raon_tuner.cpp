@@ -21,6 +21,7 @@
 #include <iomanip>
 #include <iostream>
 #include "raon_tuner.h"
+#include "raon_snr_table.h"
 
 constexpr uint8_t RaonTunerInput::g_abAdcClkSynTbl[4][7];
 constexpr uint8_t RaonTunerInput::g_aeAdcClkTypeTbl_DAB_B3[];
@@ -99,11 +100,17 @@ bool RaonTunerInput::tunerPowerUp() {
 void RaonTunerInput::switchPage(RaonTunerInput::REGISTER_PAGE regPage) {
     std::vector<uint8_t> switchData{0x21, 0x00, 0x00, 0x02, 0x03, static_cast<uint8_t >(regPage)};
     int bytesTransfered = bulkTransferData(RAON_ENDPOINT_OUT, switchData);
+
+    std::vector<uint8_t> ack(1); // chip acks every write; unread acks desync later reads (fix from divinehawk fork)
+    bulkTransferData(RAON_ENDPOINT_IN, ack);
 }
 
 void RaonTunerInput::setRegister(uint8_t reg, uint8_t val) {
     std::vector<uint8_t> setRegData{0x21, 0x00, 0x00, 0x02, reg, val};
     int bytesTransfered = bulkTransferData(RAON_ENDPOINT_OUT, setRegData);
+
+    std::vector<uint8_t> ack(1);
+    bulkTransferData(RAON_ENDPOINT_IN, ack);
 }
 
 uint8_t RaonTunerInput::readRegister(uint8_t reg) {
@@ -649,13 +656,17 @@ void RaonTunerInput::setFrequency(uint32_t frequencyKhz) {
 
     uint8_t adcClkFrqType = g_aeAdcClkTypeTbl_DAB_B3[nIdx];
 
-    if(changedAdcClock(adcClkFrqType)) {
+    bool adcOk = changedAdcClock(adcClkFrqType);
+    if(!adcOk) std::cerr << LOG_TAG << "ADC clock synth not locked, PLL not set" << std::endl;
+    if(adcOk) {
         switchPage(REGISTER_PAGE_RF);
 
         int pllNf = g_atPllNF_DAB_BAND3[nIdx];
         setRegister(0x23, ((pllNf >> 22) & 0xFF));
         setRegister(0x24, ((pllNf >> 14) & 0xFF));
-        setRegister(0x25, ((pllNf >> 5) & 0xFF));
+        // NF[13:6]; the original port wrote NF >> 5, which detunes most channels by 14-18 kHz
+        // (Raontech MTV318 SDK, rtvRF_SetFrequency, DAB_B3 branch: RTV_REG_SET(0x25, (dwPllNF>>6)&0xFF))
+        setRegister(0x25, ((pllNf >> 6) & 0xFF));
         setRegister(0x26, (((pllNf & 0x0000003F) << 2) | 1));
 
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -767,6 +778,7 @@ void RaonTunerInput::readData() {
     }
 
     if(msc1Overrun || msc1Underrun) {
+        m_signal.mscOverruns++;
         // std::cerr << LOG_TAG << "Clearing MSC memory for OverUnderRun, MSC0Int" << +msc0Int << ", MSC0Overrun: " << +msc0Overrun << ", MSC0Underrun: " << +msc0Underrun << std::endl;
         clearAndSetupMscMemory();
         return;
@@ -934,6 +946,76 @@ void RaonTunerInput::getAntennaLevel() {
 
 int RaonTunerInput::bulkTransferData(uint8_t endPointAddress, std::vector<uint8_t>& buffer) {
     int actual;
-    libusb_bulk_transfer(m_usbDevice, endPointAddress, buffer.data(), buffer.size(), &actual, 5000);
+    int r = libusb_bulk_transfer(m_usbDevice, endPointAddress, buffer.data(), buffer.size(), &actual, 5000);
+    if(r < 0) std::cerr << LOG_TAG << "USB transfer ep " << std::hex << +endPointAddress << std::dec << ": " << libusb_error_name(r) << std::endl;
     return actual;
+}
+
+// --- signal measurement (Raontech MTV318 SDK, raontv_tdmb.c) ---------------------------------------
+// The SDK's OFDM_PAGE/FEC_PAGE (0x02/0x03, "for 1seg") are written as 0x06/0x09 by this port: its soft
+// reset, OFDM init and FEC init carry the SDK's register values on those pages. Reads follow the port.
+static_assert(sizeof(RAON_SNR_15_160) / sizeof(RAON_SNR_15_160[0]) == 146, "SNR table must cover raw 15..160");
+
+void RaonTunerInput::pollSignal() {
+    switch(m_signalStep++ & 3) {
+    case 0: { // lock bits (rtvTDMB_GetLockStatus) + DAB sync/scan state
+        switchPage(REGISTER_PAGE_DD);
+        m_signal.raw37 = readRegister(0x37);
+        m_signal.rawFB = readRegister(0xFB);
+        switchPage(REGISTER_PAGE_FM);
+        m_signal.rawCF = readRegister(0xCF);
+        m_signal.ofdmLock = m_signal.raw37 & 0x01;
+        m_signal.fecLock = (m_signal.rawFB & 0x03) == 0x03;
+        break;
+    }
+    case 1: { // RSSI: rtvTDMB_GetRSSI, plus clock/PLL lock from RF 0x15
+        switchPage(REGISTER_PAGE_RF);
+        m_signal.rawRf15 = readRegister(0x15);
+        m_signal.clockLock = m_signal.rawRf15 & 0x01;
+        m_signal.pllLock = m_signal.rawRf15 & 0x02;
+        uint8_t rd00 = readRegister(0x00);
+        uint8_t gvbb = readRegister(0x05);
+        uint8_t lna = (rd00 & 0x30) >> 4, rfagc = rd00 & 0x0F;
+        static const double k_rf[4]   = {2.75, 2.75, 3.0, 3.0};
+        static const double k_gvbb[4] = {0.36, 0.36, 0.365, 0.5};
+        static const double k_off[4]  = {-12.0, -2.0, 3.0, 0.5};
+        m_signal.rssiDbm = -(rfagc * k_rf[lna] + gvbb * k_gvbb[lna] + k_off[lna]);
+        break;
+    }
+    case 2: { // SNR: rtvTDMB_GetCNR (13-bit raw value, the SDK truncates it into a U8)
+        switchPage(REGISTER_PAGE_FM);
+        setRegister(0x82, 0x01);
+        uint8_t d1 = readRegister(0x7E), d2 = readRegister(0x7F);
+        uint16_t raw = ((d2 & 0x1F) << 8) | d1;
+        if(raw == 0) m_signal.snrDb = 0;
+        else if(raw < 15) m_signal.snrDb = 33.0;
+        else if(raw <= 160) m_signal.snrDb = RAON_SNR_15_160[raw - 15] / 1000.0;
+        else m_signal.snrDb = 5.44;
+        break;
+    }
+    case 3: { // CER + BER: rtvTDMB_GetCER / rtvTDMB_GetBER
+        switchPage(REGISTER_PAGE_DD);
+        uint32_t period = 0, cnt = 0;
+        if(readRegister(0x37) & 0x01) {
+            for(uint8_t r = 0x88; r <= 0x8B; r++) period = (period << 8) | readRegister(r);
+            for(uint8_t r = 0x8C; r <= 0x8F; r++) cnt = (cnt << 8) | readRegister(r);
+        }
+        if(period == 0) m_signal.cer = 2000;
+        else if(cnt <= 4000) m_signal.cer = 0;
+        else {
+            uint32_t v = (uint32_t)(((uint64_t)cnt * 1000 / period) * 10);
+            m_signal.cer = v <= 1200 ? v : 2000;
+        }
+        m_signal.ber = 2000;
+        if(readRegister(0xD7) & 0x08) { // RS sync
+            uint32_t bits = 0, errs = 0;
+            for(uint8_t r = 0xA6; r <= 0xA8; r++) bits = (bits << 8) | readRegister(r);
+            for(uint8_t r = 0xA9; r <= 0xAB; r++) errs = (errs << 8) | readRegister(r);
+            if(bits) m_signal.ber = (uint32_t)((uint64_t)errs * 100000 / bits);
+        }
+        m_signal.samples++;
+        break;
+    }
+    }
+    switchPage(REGISTER_PAGE_DD); // readData() expects the DD page
 }
