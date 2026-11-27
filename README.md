@@ -112,7 +112,7 @@ Die Tuning-Routine ist bewusst nicht nachgebaut: `tune()` aus DABplay+ ist eine 
 
 ## Herkunft und Lizenzen
 
-- Das Projekt ist ein Fork von [chrisjohnson1988/dab-radio](https://github.com/chrisjohnson1988/dab-radio) (LGPL 2.1). Dessen ursprüngliche Linux-Kommandozeilen-Tools für tvheadend beschreibt `UPSTREAM.md`. Die App nutzt sie nicht mehr.
+- Entstanden als Fork von [chrisjohnson1988/dab-radio](https://github.com/chrisjohnson1988/dab-radio), Linux-Kommandozeilen-Tools für tvheadend. Diese Tools sind hier entfernt. Sie stehen noch in der Git-Historie und im Original-Repo.
 - Treiber, FIC und PAD stammen aus [jvspier/dabplayplus](https://github.com/jvspier/dabplayplus) (MIT, siehe `dabplayplus/LICENSE`).
 - Der DAB+-Decoder, also Superframe, PAD und MOT, stammt aus [dablin](https://github.com/Opendigitalradio/dablin) von Stefan Pöschel (GPL 3).
 - In der exe gebündelt sind ausserdem: FAAD2 (GPL 2), ffmpeg mit LAME (LGPL), libusb (LGPL 2.1) und pyusb (BSD).

@@ -1,7 +1,7 @@
 CXXFLAGS=-std=c++11 -frtti -fexceptions -DDABLIN_AAC_FAAD2
 SOURCES=$(wildcard *.cpp)
 FEC=$(wildcard fec/*.c)
-MAINS=dab_scan dab_mp2 dab_aac
+MAINS=dab_aac
 OBJECTS=$(SOURCES:.cpp=.o) $(FEC:.c=.o)
 COMMON_OBJECTS=$(filter-out $(MAINS:=.o),$(OBJECTS))
 

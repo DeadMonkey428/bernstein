@@ -8,8 +8,7 @@ HERE_W=$(cygpath -w "$PWD")
 MSYS="/c/msys64/usr/bin/bash.exe"
 PY=${PY:-python}
 
-# 1) the DAB+ decoder (static, MinGW UCRT64). dab_scan/dab_mp2 aren't built: they drive the stick with the old
-#    omri-usb init, which the app no longer uses (radio.py + dabplayplus/ do)
+# 1) the DAB+ decoder (static, MinGW UCRT64)
 MSYSTEM=UCRT64 "$MSYS" -lc "cd '$PWD' && pacman -S --noconfirm --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-libusb mingw-w64-ucrt-x86_64-libiconv mingw-w64-ucrt-x86_64-faad2 make >/dev/null && make CC=gcc CXX=g++ LDFLAGS=-static 'LDLIBS=-lfaad -liconv' dab_aac"
 
 # 2) slim ffmpeg (~3 MB): LOAS/MP2 in, MP3 out. release/9.x is needed: older ffmpeg skips SBR at
@@ -31,7 +30,7 @@ if ! ./ffmpeg.exe -hide_banner -demuxers 2>/dev/null | grep -q " wav "; then
 fi
 
 # 3) self-check, then one exe. The stick is driven from Python (radio.py + dabplayplus/, needs pyusb and the
-#    libusb DLL); dab_aac.exe only decodes. dab_scan/dab_mp2 stay in the repo as CLI tools but aren't shipped.
+#    libusb DLL); dab_aac.exe only decodes.
 cp /c/msys64/ucrt64/bin/libusb-1.0.dll .
 $PY dab_radio.pyw --test
 $PY -m PyInstaller --noconfirm --clean --onefile --windowed --name "Bernstein" --icon "$HERE_W\\dab_radio.ico" \

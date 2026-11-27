@@ -51,7 +51,7 @@ def stations():
 
 
 def parse_record(line):
-    """One stderr line of dab_aac -> (kind, value) or None (see app_report.h / dab_aac.cpp)."""
+    """One stderr line of dab_aac -> (kind, value) or None (see dab_aac.cpp)."""
     line = line.strip()
     try:
         if line.startswith("@DEC "):

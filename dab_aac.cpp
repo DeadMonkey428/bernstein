@@ -7,7 +7,8 @@
  * Input: raw DAB+ sub-channel bytes. The app's tuner worker (radio.py, DABplay+ reference driver) pipes them in;
  * this program never touches the stick.
  * stdout: WAV stream, s16le stereo (mono is upmixed), sample rate of the service.
- * stderr: @DEC (decoder counters, every second), @DLS and @SLS records (see app_report.h), plus a log.
+ * stderr: @DEC (decoder counters, every second), @DLS and @SLS records, plus a log.
+ *   Everything broadcast-supplied goes through json_str(), so a radio text can never forge a record.
  *
  * Usage: dab_aac <bitrate_kbps> [-sls <dir>] [-msc <file>|-]
  *   -sls <dir>   save slideshow images there (slide-<n>.jpg/png) and announce them with @SLS
@@ -26,12 +27,28 @@
 #include <io.h>
 #endif
 
-#include "app_report.h"
 #include "dabplus_decoder.h"
 #include "pad_decoder.h"
-#include "raon_tuner.h"
 #include "subchannel_sink.h"
 #include "tools.h"
+#include <string>
+#include <vector>
+
+struct DecoderStats {
+    uint64_t sf_ok{0}, sf_bad{0}, rs_corrections{0};
+    bool frame_sync{false};
+    std::string format;
+};
+
+static std::string json_str(const std::string& s) {
+    std::string out = "\"";
+    for(unsigned char c : s) {
+        if(c == '"' || c == '\\') { out += '\\'; out += (char)c; }
+        else if(c < 0x20 || c == 0x7F) { char b[8]; snprintf(b, sizeof b, "\\u%04x", c); out += b; }
+        else out += (char)c;
+    }
+    return out + "\"";
+}
 
 static DecoderStats g_dec;
 static std::atomic<bool> g_muted{false};
@@ -166,12 +183,12 @@ static bool check_firecode(const uint8_t* frame) {
 }
 
 // --- MSC bytes -> superframes, re-syncing after repeated RS failures ---------------------------------
-class MscToSuperframe : public MscObserver {
+class MscToSuperframe {
 public:
     MscToSuperframe(int bitrate_kbps, SuperframeFilter* filter, WavSink* sink)
         : m_frame_size(bitrate_kbps * 3), m_filter(filter), m_sink(sink) {}
 
-    void mscData(const std::vector<uint8_t>& data) override {
+    void mscData(const std::vector<uint8_t>& data) {
         m_buf.insert(m_buf.end(), data.begin(), data.end());
         const size_t max_buf = (size_t)m_frame_size * 50;
         if(m_buf.size() > max_buf) m_buf.erase(m_buf.begin(), m_buf.begin() + (m_buf.size() - max_buf));
