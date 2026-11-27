@@ -19,7 +19,7 @@ Funktionen:
    2. *Options → List All Devices* wählen.
    3. Den Stick mit USB-ID `16C0 05DC` auswählen.
    4. *WinUSB* wählen und *Replace Driver* klicken.
-2. `Bernstein.exe` starten.
+2. `Bernstein.exe` von den [Releases](https://github.com/DeadMonkey428/bernstein/releases/latest) herunterladen und starten.
 
 ## Bedienung
 
