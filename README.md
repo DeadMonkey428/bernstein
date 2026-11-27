@@ -117,4 +117,4 @@ Die Tuning-Routine ist bewusst nicht nachgebaut: `tune()` aus DABplay+ ist eine 
 - Der DAB+-Decoder, also Superframe, PAD und MOT, stammt aus [dablin](https://github.com/Opendigitalradio/dablin) von Stefan Pöschel (GPL 3).
 - In der exe gebündelt sind ausserdem: FAAD2 (GPL 2), ffmpeg mit LAME (LGPL), libusb (LGPL 2.1) und pyusb (BSD).
 
-Weil GPL-Teile enthalten sind, fällt die exe als Ganzes unter die GPL 3.
+Weil GPL-Teile enthalten sind, steht das Projekt als Ganzes unter der GPL 3, siehe `LICENSE`. Die Fehlerkorrektur in `fec/` behält ihre eigene LGPL-Lizenz.
